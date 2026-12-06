@@ -6,6 +6,8 @@ import re
 from datetime import date, datetime
 from typing import Any
 
+from dynamics365_mcp_server.validators.zatca_tlv import validate_zatca_qr_tlv
+
 _PK_NTN_RE = re.compile(r"^\d{7}$")
 _PK_CNIC_RE = re.compile(r"^(?:\d{13}|\d{5}-\d{7}-\d)$")
 _PK_STRN_RE = re.compile(r"^\d{13}$")
@@ -155,8 +157,7 @@ def validate_zatca_p2(payload: dict[str, Any], errors: list[dict[str, str]]) -> 
     pih = payload.get("pih")
     if not isinstance(pih, str) or len(pih.strip()) < 16:
         add_error(errors, "pih", "INVALID_PIH", "pih must be a non-empty SHA-256 hash string.")
-    if not isinstance(payload.get("qr_tlv_base64"), str) or not payload["qr_tlv_base64"]:
-        add_error(errors, "qr_tlv_base64", "MISSING_QR_TLV", "qr_tlv_base64 is required.")
+    validate_zatca_qr_tlv(payload, errors)
     require_iso_datetime(payload, "issue_timestamp", errors)
     invoice_type = payload.get("invoice_type")
     if invoice_type not in ("standard", "simplified"):

@@ -2,10 +2,49 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from dynamics365_mcp_server.exceptions import D365ValidationError
 from dynamics365_mcp_server.validators.fiscal_tax import FiscalTaxValidator
+from dynamics365_mcp_server.validators.zatca_tlv import decode_zatca_tlv, encode_zatca_tlv
+
+
+def _valid_zatca_tags(
+    *,
+    vat_number: str = "300000000000003",
+    total_amount: str = "2300.00",
+    vat_amount: str = "300.00",
+) -> dict[int, bytes | str]:
+    return {
+        1: "Riyadh Precision Manufacturing Co",
+        2: vat_number,
+        3: "2026-03-15T10:30:00Z",
+        4: total_amount,
+        5: vat_amount,
+        6: b"\xaa" * 32,
+        7: b"\xbb" * 64,
+        8: b"\xcc" * 65,
+    }
+
+
+def _valid_zatca_payload(qr_tlv_base64: str | None = None) -> dict[str, Any]:
+    return {
+        "seller_vat_number": "300000000000003",
+        "buyer_vat_number": "311111111111113",
+        "invoice_uuid": "123e4567-e89b-12d3-a456-426614174000",
+        "icv": 42,
+        "pih": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "qr_tlv_base64": qr_tlv_base64 or encode_zatca_tlv(_valid_zatca_tags()),
+        "issue_timestamp": "2026-03-15T10:30:00Z",
+        "invoice_type": "standard",
+        "currency": "SAR",
+        "subtotal": 2000.0,
+        "vat_rate": 0.15,
+        "vat_amount": 300.0,
+        "total_amount": 2300.0,
+    }
 
 
 def test_fbr_iris_valid_invoice_passes() -> None:
@@ -58,23 +97,52 @@ def test_fbr_iris_invalid_invoice_reports_exact_field_errors() -> None:
 
 
 def test_zatca_phase2_valid_standard_invoice_passes() -> None:
-    valid_payload = {
-        "seller_vat_number": "300000000000003",
-        "buyer_vat_number": "311111111111113",
-        "invoice_uuid": "123e4567-e89b-12d3-a456-426614174000",
-        "icv": 42,
-        "pih": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-        "qr_tlv_base64": "AQZTYWxsZXICDzMwMDAwMDAwMDAwMDAwMw==",
-        "issue_timestamp": "2026-03-15T10:30:00Z",
-        "invoice_type": "standard",
-        "currency": "SAR",
-        "subtotal": 2000.0,
-        "vat_rate": 0.15,
-        "vat_amount": 300.0,
-        "total_amount": 2300.0,
-    }
-    res = FiscalTaxValidator().validate("SA_ZATCA_P2", valid_payload)
+    payload = _valid_zatca_payload()
+    decoded = decode_zatca_tlv(payload["qr_tlv_base64"])
+    assert set(decoded.keys()) == {1, 2, 3, 4, 5, 6, 7, 8}
+    assert decoded[2].decode("utf-8") == "300000000000003"
+    res = FiscalTaxValidator().validate("SA_ZATCA_P2", payload)
     assert res.valid is True
+
+
+def test_zatca_phase2_rejects_malformed_truncated_and_mismatched_tlv() -> None:
+    validator = FiscalTaxValidator()
+
+    bad_b64 = validator.validate("SA_ZATCA_P2", _valid_zatca_payload("not!valid!base64"))
+    assert bad_b64.valid is False
+    assert bad_b64.field_errors[0]["code"] == "INVALID_QR_TLV"
+
+    import base64
+
+    truncated_qr = base64.b64encode(b"\x01\x10Seller").decode("ascii")
+    trunc_res = validator.validate("SA_ZATCA_P2", _valid_zatca_payload(truncated_qr))
+    assert trunc_res.valid is False
+    assert trunc_res.field_errors[0]["code"] == "INVALID_QR_TLV"
+
+    phase1_only = encode_zatca_tlv({k: v for k, v in _valid_zatca_tags().items() if k <= 5})
+    missing_p2 = validator.validate("SA_ZATCA_P2", _valid_zatca_payload(phase1_only))
+    assert missing_p2.valid is False
+    assert missing_p2.field_errors[0]["code"] == "MISSING_QR_TLV_TAGS"
+
+    mismatch_qr = encode_zatca_tlv(
+        _valid_zatca_tags(
+            vat_number="399999999999993",
+            total_amount="9999.00",
+            vat_amount="50.00",
+        )
+    )
+    mismatch_res = validator.validate("SA_ZATCA_P2", _valid_zatca_payload(mismatch_qr))
+    assert mismatch_res.valid is False
+    codes = {err["code"] for err in mismatch_res.field_errors}
+    assert {"QR_VAT_MISMATCH", "QR_TOTAL_MISMATCH", "QR_VAT_TOTAL_MISMATCH"}.issubset(codes)
+
+    short_crypto_tags = _valid_zatca_tags()
+    short_crypto_tags[6] = b"short"
+    short_crypto_res = validator.validate(
+        "SA_ZATCA_P2", _valid_zatca_payload(encode_zatca_tlv(short_crypto_tags))
+    )
+    assert short_crypto_res.valid is False
+    assert short_crypto_res.field_errors[0]["code"] == "INVALID_QR_TAG_6"
 
 
 def test_zatca_phase2_invalid_invoice_reports_exact_field_errors() -> None:
