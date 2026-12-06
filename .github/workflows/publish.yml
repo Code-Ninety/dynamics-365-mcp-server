@@ -1,4 +1,4 @@
-name: Publish to PyPI
+name: Publish to PyPI and MCP Registry
 
 on:
   release:
@@ -32,3 +32,36 @@ jobs:
 
       - name: Publish distribution to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  publish-mcp-registry:
+    needs: build-and-publish
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Wait for PyPI metadata propagation
+        run: |
+          for i in $(seq 1 12); do
+            if curl -sf "https://pypi.org/pypi/dynamics365-mcp-server/1.0.1/json" | grep -q "mcp-name"; then
+              echo "PyPI 1.0.1 metadata verified."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Proceeding after propagation window."
+
+      - name: Install MCP Publisher CLI
+        run: |
+          curl -sSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          chmod +x mcp-publisher
+
+      - name: Authenticate via GitHub OIDC
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish to Official MCP Registry
+        run: ./mcp-publisher publish

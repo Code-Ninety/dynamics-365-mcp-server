@@ -2,6 +2,13 @@
 
 All notable changes to `dynamics365-mcp-server` are documented in this file.
 
+## [1.0.1] - 2026-12-06
+
+### Added
+
+- Official MCP Registry (`registry.modelcontextprotocol.io`) manifest (`server.json`) and README package ownership metadata (`io.github.Code-Ninety/dynamics-365-mcp-server`).
+- Automated GitHub Actions OIDC publication job for the Official MCP Registry following PyPI release.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Code-Ninety/dynamics-365-mcp-server",
+  "title": "Dynamics 365 Business Central MCP Server",
+  "description": "Governed Dynamics 365 Business Central MCP server with Entra ID OAuth, RBAC, and PII redaction.",
+  "websiteUrl": "https://codeninety.com/services/microsoft-dynamics-365-partner",
+  "repository": {
+    "url": "https://github.com/Code-Ninety/dynamics-365-mcp-server",
+    "source": "github"
+  },
+  "version": "1.0.1",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "dynamics365-mcp-server",
+      "version": "1.0.1",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

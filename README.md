@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.Code-Ninety/dynamics-365-mcp-server -->
+
 # Dynamics 365 Business Central MCP Server
 
 A governed, read-only-by-default [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for **Microsoft Dynamics 365 Business Central** OData v4 APIs. Built in Python for finance, ERP operations, and engineering teams that need AI assistants to query ledgers, trial balances, and purchase orders without exposing unredacted PII or granting unrestricted write access.
