@@ -1,45 +1,23 @@
-"""Default-deny RBAC and HMAC-SHA256 write-approval verification."""
+"""Default-deny RBAC and single-use HMAC-SHA256 write-approval verification."""
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import hmac
-import json
-import secrets
+import shlex
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 from dynamics365_mcp_server.exceptions import D365GovernanceError
-
-READ_TOOLS: frozenset[str] = frozenset(
-    {
-        "bc_get_customer_ledger",
-        "bc_get_gl_trial_balance",
-        "bc_get_purchase_orders",
-        "bc_validate_tax_invoice",
-        "bc_request_write_approval",
-    }
+from dynamics365_mcp_server.governance.approval import (
+    READ_TOOLS,
+    WRITE_TOOLS,
+    ApprovalRequest,
+    decode_claims,
+    hash_payload,
+    sign_claims,
 )
-WRITE_TOOLS: frozenset[str] = frozenset({"bc_create_draft_journal"})
-
-
-@dataclass(frozen=True, slots=True)
-class ApprovalToken:
-    """Issued HMAC-SHA256 approval token bound to a write action and payload digest."""
-
-    token: str
-    action: str
-    payload_sha256: str
-    expires_at_epoch: int
-
-
-def hash_payload(payload: dict[str, Any]) -> str:
-    """Compute a canonical SHA-256 hex digest for a JSON-serializable parameter mapping."""
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 class RBACPolicy:
@@ -57,6 +35,7 @@ class RBACPolicy:
         self._secret_bytes = approval_secret.encode("utf-8")
         self._ttl_seconds = approval_ttl_seconds
         self._clock = clock
+        self._consumed_jtis: dict[str, int] = {}
 
     @property
     def read_only(self) -> bool:
@@ -71,17 +50,17 @@ class RBACPolicy:
                 details={"tool": tool_name},
             )
 
-    def issue_approval_token(
+    def create_approval_request(
         self,
         *,
         action: str,
         payload: dict[str, Any],
         requester: str,
-    ) -> ApprovalToken:
-        """Issue a short-lived HMAC-SHA256 approval token bound to an action and payload."""
+    ) -> ApprovalRequest:
+        """Prepare a pending out-of-band human approval request without minting a token."""
         if action not in WRITE_TOOLS:
             raise D365GovernanceError(
-                f"Cannot issue approval token for unknown write action '{action}'.",
+                f"Cannot request approval for unknown write action '{action}'.",
                 details={"action": action},
             )
         if self._read_only:
@@ -89,27 +68,25 @@ class RBACPolicy:
                 "Server is running with D365_READ_ONLY=true; write approvals are disabled.",
                 details={"action": action, "read_only": True},
             )
+        if not requester.strip():
+            raise D365GovernanceError("requester must be a non-empty identity string.")
 
         now = int(self._clock())
-        expires_at = now + self._ttl_seconds
         payload_digest = hash_payload(payload)
-        claims = {
-            "act": action,
-            "phd": payload_digest,
-            "req": requester,
-            "iat": now,
-            "exp": expires_at,
-            "jti": secrets.token_hex(8),
-        }
-        encoded_claims = self._b64url_encode(
-            json.dumps(claims, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        requested_at = datetime.fromtimestamp(now, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        operator_command = (
+            f"d365-mcp-approve --action {shlex.quote(action)} "
+            f"--payload-sha256 {payload_digest} "
+            f"--requester {shlex.quote(requester.strip())}"
         )
-        signature = self._sign(encoded_claims)
-        return ApprovalToken(
-            token=f"{encoded_claims}.{signature}",
+        return ApprovalRequest(
+            status="pending_human_approval",
             action=action,
+            requester=requester.strip(),
             payload_sha256=payload_digest,
-            expires_at_epoch=expires_at,
+            requested_at=requested_at,
+            ttl_seconds=self._ttl_seconds,
+            operator_command=operator_command,
         )
 
     def authorize_write(
@@ -119,7 +96,7 @@ class RBACPolicy:
         payload: dict[str, Any],
         approval_token: str | None,
     ) -> dict[str, Any]:
-        """Enforce read_only=False and validate an HMAC approval token for a write tool."""
+        """Enforce read_only=False and validate a single-use HMAC approval token."""
         if action not in WRITE_TOOLS:
             raise D365GovernanceError(
                 f"Write tool '{action}' is not in the governance write allowlist.",
@@ -137,14 +114,14 @@ class RBACPolicy:
             )
 
         encoded_claims, provided_sig = approval_token.split(".", 1)
-        expected_sig = self._sign(encoded_claims)
+        expected_sig = sign_claims(encoded_claims, self._secret_bytes)
         if not hmac.compare_digest(provided_sig, expected_sig):
             raise D365GovernanceError(
                 "Write denied: invalid HMAC approval token signature.",
                 details={"action": action},
             )
 
-        claims = self._decode_claims(encoded_claims)
+        claims = decode_claims(encoded_claims)
         if claims.get("act") != action:
             raise D365GovernanceError(
                 "Write denied: approval token action mismatch.",
@@ -158,37 +135,30 @@ class RBACPolicy:
                 details={"action": action},
             )
 
+        now = int(self._clock())
         exp = claims.get("exp")
-        if not isinstance(exp, int) or int(self._clock()) > exp:
+        if not isinstance(exp, int) or isinstance(exp, bool) or now > exp:
             raise D365GovernanceError(
                 "Write denied: HMAC approval token has expired.",
                 details={"action": action},
             )
+
+        jti = claims.get("jti")
+        if not isinstance(jti, str) or not jti.strip():
+            raise D365GovernanceError(
+                "Write denied: approval token is missing a valid 'jti' nonce.",
+                details={"action": action},
+            )
+
+        self._prune_expired_jtis(now)
+        if jti in self._consumed_jtis:
+            raise D365GovernanceError(
+                "Write denied: HMAC approval token has already been used (replayed).",
+                code="APPROVAL_TOKEN_REPLAYED",
+                details={"action": action, "jti": jti},
+            )
+        self._consumed_jtis[jti] = exp
         return claims
 
-    def _sign(self, encoded_claims: str) -> str:
-        digest = hmac.new(
-            self._secret_bytes,
-            encoded_claims.encode("ascii"),
-            hashlib.sha256,
-        ).digest()
-        return self._b64url_encode(digest)
-
-    @staticmethod
-    def _b64url_encode(raw: bytes) -> str:
-        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
-
-    @staticmethod
-    def _decode_claims(encoded_claims: str) -> dict[str, Any]:
-        padding = "=" * (-len(encoded_claims) % 4)
-        try:
-            raw = base64.urlsafe_b64decode(f"{encoded_claims}{padding}".encode("ascii"))
-            parsed = json.loads(raw.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError) as exc:
-            raise D365GovernanceError(
-                "Write denied: approval token claims could not be decoded."
-            ) from exc
-
-        if not isinstance(parsed, dict):
-            raise D365GovernanceError("Write denied: approval token claims must be an object.")
-        return parsed
+    def _prune_expired_jtis(self, now: int) -> None:
+        self._consumed_jtis = {k: exp for k, exp in self._consumed_jtis.items() if exp >= now}

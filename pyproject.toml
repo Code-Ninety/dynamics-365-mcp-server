@@ -59,6 +59,7 @@ Security = "https://github.com/Code-Ninety/dynamics-365-mcp-server/blob/main/SEC
 
 [project.scripts]
 dynamics365-mcp-server = "dynamics365_mcp_server.server:main"
+d365-mcp-approve = "dynamics365_mcp_server.cli_approve:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dynamics365_mcp_server"]

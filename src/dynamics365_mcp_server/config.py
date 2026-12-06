@@ -9,6 +9,8 @@ from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+DEFAULT_SANDBOX_APPROVAL_SECRET = "sandbox-default-approval-secret-change-in-prod"
+MIN_APPROVAL_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -30,7 +32,7 @@ class Settings(BaseSettings):
         description="Default-deny write guard. Must be explicitly set false to allow draft writes.",
     )
     approval_secret: SecretStr = Field(
-        default=SecretStr("sandbox-default-approval-secret-change-in-prod"),
+        default=SecretStr(DEFAULT_SANDBOX_APPROVAL_SECRET),
         description="HMAC-SHA256 secret used to sign and verify write approval tokens.",
     )
     approval_ttl_seconds: int = Field(
@@ -106,6 +108,16 @@ class Settings(BaseSettings):
             if missing:
                 joined = ", ".join(missing)
                 raise ValueError(f"D365_MODE=live requires environment variables: {joined}")
+            if not self.read_only:
+                secret_val = self.approval_secret.get_secret_value()
+                if (
+                    secret_val == DEFAULT_SANDBOX_APPROVAL_SECRET
+                    or len(secret_val) < MIN_APPROVAL_SECRET_LENGTH
+                ):
+                    raise ValueError(
+                        "D365_MODE=live with D365_READ_ONLY=false requires a non-default "
+                        "D365_APPROVAL_SECRET of at least 32 characters."
+                    )
         return self
 
     def build_company_api_url(self) -> str:

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
+from dynamics365_mcp_server import __version__
 from dynamics365_mcp_server._runtime import ServerDependencies, run_governed
 from dynamics365_mcp_server.validators.fiscal_tax import SupportedJurisdiction
 
@@ -13,13 +16,22 @@ from dynamics365_mcp_server.validators.fiscal_tax import SupportedJurisdiction
 def create_mcp_server(deps: ServerDependencies | None = None) -> MCPServer:
     """Create and configure the governed Dynamics 365 Business Central MCP server."""
     ctx = deps or ServerDependencies.from_settings()
+
+    @asynccontextmanager
+    async def _lifespan(_: MCPServer[Any]) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            await ctx.aclose()
+
     server = MCPServer(
         name="dynamics365-mcp-server",
         instructions=(
             "Governed Microsoft Dynamics 365 Business Central MCP server. "
-            "Read-only by default with deterministic PII redaction and HMAC write approvals."
+            "Read-only by default with deterministic PII redaction and out-of-band HMAC approvals."
         ),
-        version="1.0.0",
+        version=__version__,
+        lifespan=_lifespan,
     )
 
     @server.tool(
@@ -98,7 +110,10 @@ def create_mcp_server(deps: ServerDependencies | None = None) -> MCPServer:
         )
 
     @server.tool(
-        description="Issue a short-lived HMAC-SHA256 approval token for a controlled draft write."
+        description=(
+            "Prepare an out-of-band human approval request (canonical digest and operator CLI "
+            "command) for a controlled draft write. Never mints an approval token."
+        )
     )
     async def bc_request_write_approval(
         action: str, payload: dict[str, Any], requester: str
@@ -107,14 +122,17 @@ def create_mcp_server(deps: ServerDependencies | None = None) -> MCPServer:
 
         async def _op() -> dict[str, Any]:
             ctx.rbac.authorize_read("bc_request_write_approval")
-            tok = ctx.rbac.issue_approval_token(
+            req = ctx.rbac.create_approval_request(
                 action=action, payload=payload, requester=requester
             )
             return {
-                "approval_token": tok.token,
-                "action": tok.action,
-                "payload_sha256": tok.payload_sha256,
-                "expires_at_epoch": tok.expires_at_epoch,
+                "status": req.status,
+                "action": req.action,
+                "requester": req.requester,
+                "payload_sha256": req.payload_sha256,
+                "requested_at": req.requested_at,
+                "ttl_seconds": req.ttl_seconds,
+                "operator_command": req.operator_command,
             }
 
         return await run_governed(

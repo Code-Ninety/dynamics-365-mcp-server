@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from dynamics365_mcp_server.governance.rbac import hash_payload
+from dynamics365_mcp_server.governance.approval import hash_payload
 
 _LOGGER = logging.getLogger("dynamics365_mcp_server.audit")
 

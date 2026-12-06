@@ -11,7 +11,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from dynamics365_mcp_server.auth.entra_oauth import EntraOAuthProvider
 from dynamics365_mcp_server.config import Settings
-from dynamics365_mcp_server.exceptions import D365MCPError
+from dynamics365_mcp_server.exceptions import D365GovernanceError, D365MCPError
 from dynamics365_mcp_server.governance.audit_logger import AuditLogger
 from dynamics365_mcp_server.governance.pii_redactor import PIIRedactor
 from dynamics365_mcp_server.governance.rbac import RBACPolicy
@@ -87,7 +87,7 @@ async def run_governed(
         deps.audit_logger.record(
             tool_name=tool_name,
             mode=deps.settings.mode,
-            outcome="denied" if exc.code == "D365_GOVERNANCE_ERROR" else "error",
+            outcome="denied" if isinstance(exc, D365GovernanceError) else "error",
             params=params,
             read_only=deps.settings.read_only,
             error_code=exc.code,
