@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 class Settings(BaseSettings):
@@ -60,11 +63,36 @@ class Settings(BaseSettings):
         default="https://api.businesscentral.dynamics.com/v2.0",
         description="Base URL for Dynamics 365 Business Central API v2.0.",
     )
+    al_api_publisher: str = Field(
+        default="codeninety",
+        description="Publisher slug for the custom Business Central AL Customer Ledger API.",
+    )
+    al_api_group: str = Field(
+        default="governance",
+        description="API group slug for the custom Business Central AL Customer Ledger API.",
+    )
+    al_api_version: str = Field(
+        default="v1.0",
+        description="API version segment for the custom Business Central AL Customer Ledger API.",
+    )
     http_timeout_seconds: float = Field(default=15.0, gt=0.0, le=120.0)
     max_retries: int = Field(default=3, ge=0, le=6)
+    max_pages: int = Field(
+        default=20,
+        ge=1,
+        le=200,
+        description="Safety cap on @odata.nextLink pages followed per collection query.",
+    )
 
     @model_validator(mode="after")
     def _validate_live_credentials(self) -> Settings:
+        for field_name, val in (
+            ("al_api_publisher", self.al_api_publisher),
+            ("al_api_group", self.al_api_group),
+            ("al_api_version", self.al_api_version),
+        ):
+            if not _SLUG_RE.match(val):
+                raise ValueError(f"{field_name} contains invalid URL path characters: {val!r}")
         if self.mode == "live":
             missing: list[str] = []
             if not self.tenant_id:
@@ -86,3 +114,14 @@ class Settings(BaseSettings):
         tenant = self.tenant_id or "sandbox-tenant"
         company = self.company_id or "sandbox-company"
         return f"{base}/{tenant}/{self.environment_name}/api/v2.0/companies({company})"
+
+    def build_custom_api_url(self) -> str:
+        """Build the Business Central custom AL API company root URL."""
+        base = self.odata_base_url.rstrip("/")
+        tenant = self.tenant_id or "sandbox-tenant"
+        company = self.company_id or "sandbox-company"
+        return (
+            f"{base}/{tenant}/{self.environment_name}"
+            f"/api/{self.al_api_publisher}/{self.al_api_group}/{self.al_api_version}"
+            f"/companies({company})"
+        )

@@ -37,10 +37,22 @@ class EntraOAuthProvider:
     ) -> None:
         self._settings = settings
         self._http_client = http_client
+        self._owns_http_client = http_client is None
         self._clock = clock
         self._expiry_buffer_seconds = expiry_buffer_seconds
         self._lock = asyncio.Lock()
         self._cached: TokenCacheEntry | None = None
+
+    def _get_http_client(self) -> httpx.AsyncClient:
+        if self._http_client is None:
+            self._http_client = httpx.AsyncClient(timeout=self._settings.http_timeout_seconds)
+        return self._http_client
+
+    async def aclose(self) -> None:
+        """Close the internally managed HTTP client if owned by this provider."""
+        if self._owns_http_client and self._http_client is not None:
+            await self._http_client.aclose()
+            self._http_client = None
 
     @property
     def token_endpoint(self) -> str:
@@ -88,11 +100,8 @@ class EntraOAuthProvider:
             "scope": BUSINESS_CENTRAL_SCOPE,
         }
 
-        if self._http_client is not None:
-            response = await self._post_token_request(self._http_client, payload)
-        else:
-            async with httpx.AsyncClient(timeout=self._settings.http_timeout_seconds) as client:
-                response = await self._post_token_request(client, payload)
+        client = self._get_http_client()
+        response = await self._post_token_request(client, payload)
 
         return self._parse_token_response(response)
 

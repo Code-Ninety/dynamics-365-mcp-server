@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 from mcp.server.mcpserver.exceptions import ToolError
 
 from dynamics365_mcp_server.auth.entra_oauth import EntraOAuthProvider
@@ -28,12 +29,16 @@ class ServerDependencies:
     audit_logger: AuditLogger
     bc_client: BusinessCentralClient
     tax_validator: FiscalTaxValidator
+    _http_client: httpx.AsyncClient | None = None
 
     @classmethod
     def from_settings(cls, settings: Settings | None = None) -> ServerDependencies:
         """Construct default production or sandbox dependencies from typed settings."""
         cfg = settings or Settings()
-        oauth = EntraOAuthProvider(cfg) if cfg.mode == "live" else None
+        http_client = (
+            httpx.AsyncClient(timeout=cfg.http_timeout_seconds) if cfg.mode == "live" else None
+        )
+        oauth = EntraOAuthProvider(cfg, http_client=http_client) if cfg.mode == "live" else None
         return cls(
             settings=cfg,
             rbac=RBACPolicy(
@@ -43,9 +48,19 @@ class ServerDependencies:
             ),
             redactor=PIIRedactor(enabled=cfg.redact_pii),
             audit_logger=AuditLogger(),
-            bc_client=BusinessCentralClient(cfg, oauth_provider=oauth),
+            bc_client=BusinessCentralClient(
+                cfg, oauth_provider=oauth, http_client=http_client
+            ),
             tax_validator=FiscalTaxValidator(),
+            _http_client=http_client,
         )
+
+    async def aclose(self) -> None:
+        """Release any shared HTTP connection pools held by runtime services."""
+        await self.bc_client.aclose()
+        if self._http_client is not None:
+            await self._http_client.aclose()
+            self._http_client = None
 
 
 async def run_governed(
