@@ -2,6 +2,24 @@
 
 All notable changes to `dynamics365-mcp-server` are documented in this file.
 
+## [1.1.0] - 2026-12-06
+
+### Security
+
+- Enforced true out-of-band human-in-the-loop write approvals: `bc_request_write_approval` now returns only the pending request payload (`payload_sha256`, `requested_at`, and operator CLI command) without minting an approval token.
+- Added the `d365-mcp-approve` CLI entrypoint (`cli_approve.py`) for human operators to mint short-lived HMAC-SHA256 approval tokens out-of-band.
+- Added single-use `jti` nonce tracking with expired entry pruning inside `RBACPolicy.authorize_write` (`APPROVAL_TOKEN_REPLAYED` on replay).
+- Rejected the default sandbox `D365_APPROVAL_SECRET` and secrets shorter than 32 characters whenever `D365_MODE=live` and `D365_READ_ONLY=false`.
+- Added `escape_odata_string()` and GUID validation to neutralize OData `$filter` injection and path manipulation.
+
+### Changed
+
+- Aligned Business Central API v2.0 live endpoints: `get_gl_trial_balance` queries `trialBalances` with `dateFilter`, and `create_draft_journal` resolves the batch GUID via `GET .../journals` before posting lines to `POST .../journals({journalId})/journalLines`.
+- Added read-only Business Central AL API Page `al/CustomerLedgerAPI.al` (`page 50100 "CN Customer Ledger API"`) and routed `get_customer_ledger` in live mode to `/api/{publisher}/{group}/{version}/companies({company_id})/customerLedgerEntries`.
+- Added `@odata.nextLink` pagination (capped by `D365_MAX_PAGES`) with same-host validation and shared `httpx.AsyncClient` connection pooling (`aclose()` lifecycle).
+- Implemented binary ZATCA Phase 2 Base64 TLV decoding (`decode_zatca_tlv()`) validating Tags 1-8 against invoice fields and rejecting malformed Base64, truncated frames, and VAT/total mismatches.
+- Bound `MCPServer(version=__version__)` dynamically and read the package version dynamically in `.github/workflows/publish.yml`.
+
 ## [1.0.1] - 2026-12-06
 
 ### Added

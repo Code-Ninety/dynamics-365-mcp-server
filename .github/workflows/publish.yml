@@ -46,9 +46,10 @@ jobs:
 
       - name: Wait for PyPI metadata propagation
         run: |
+          VERSION=$(python3 -c "import json; print(json.load(open('server.json'))['version'])")
           for i in $(seq 1 12); do
-            if curl -sf "https://pypi.org/pypi/dynamics365-mcp-server/1.0.1/json" | grep -q "mcp-name"; then
-              echo "PyPI 1.0.1 metadata verified."
+            if curl -sf "https://pypi.org/pypi/dynamics365-mcp-server/${VERSION}/json" | grep -q "mcp-name"; then
+              echo "PyPI ${VERSION} metadata verified."
               exit 0
             fi
             sleep 5
