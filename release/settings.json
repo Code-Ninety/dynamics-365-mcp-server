@@ -1,12 +1,23 @@
 {
-  "name": "Dynamics 365 Business Central MCP Server",
+  "name": "Business Central MCP Server for Dynamics 365",
   "organisation": "Code Ninety",
   "account": "codeninety",
   "repository": "Code-Ninety/dynamics-365-mcp-server",
   "homepage": "https://codeninety.com/services/microsoft-dynamics-365-partner",
+  "maintainer": "Code Ninety, Dynamics 365 consulting",
   "licence": "MIT",
-  "short_text": "MCP server for Dynamics 365 Business Central, read-only by default. Starts with sample data.",
-  "about": "An MCP server that gives AI clients six tools for Microsoft Dynamics 365 Business Central: read customer ledger entries, the trial balance and purchase orders, check tax invoices for Pakistan, Saudi Arabia and the UAE, ask for approval of a write, and create a draft journal line. Writing is off by default and needs a one-time approval token that a person creates with the d365-mcp-approve command. Email addresses, phone numbers, IBANs, US social security numbers and Pakistani identity card numbers are masked in the answers.",
+  "short_text": "Business Central MCP server for Dynamics 365, read-only by default. Starts with sample data.",
+  "about": "A Business Central MCP server that gives AI clients six tools for Microsoft Dynamics 365 Business Central: read customer ledger entries, the trial balance and purchase orders, check tax invoices for Pakistan, Saudi Arabia and the UAE, ask for approval of a write, and add draft journal lines. Writing is off by default and needs a one-time approval token that a person creates with the d365-mcp-approve command. Email addresses, phone numbers, IBANs, US social security numbers and Pakistani identity card numbers are masked in the answers.",
+  "keywords": [
+    "MCP server",
+    "Business Central",
+    "Dynamics 365",
+    "Model Context Protocol",
+    "OData",
+    "Microsoft Entra ID",
+    "ERP",
+    "ZATCA"
+  ],
   "usage": "pip install dynamics365-mcp-server\ndynamics365-mcp-server",
   "needs": [
     "A Business Central environment and the ID of the company in it",
