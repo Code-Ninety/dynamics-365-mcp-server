@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dynamics365-mcp-server"
-version = "1.1.0"
-description = "Governed, read-only-by-default Model Context Protocol (MCP) server for Microsoft Dynamics 365 Business Central OData v4 with Entra ID OAuth, PII redaction, and regional fiscal tax validation."
+version = "1.1.1"
+description = "Business Central MCP server for Dynamics 365, read-only by default. Starts with sample data."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -14,15 +14,15 @@ authors = [
 ]
 keywords = [
     "mcp",
+    "mcp-server",
     "model-context-protocol",
-    "dynamics-365",
     "business-central",
+    "dynamics-365",
+    "d365",
     "odata",
     "entra-id",
-    "rbac",
-    "pii-redaction",
+    "erp",
     "zatca",
-    "fbr-iris",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",

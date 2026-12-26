@@ -2,6 +2,14 @@
 
 All notable changes to `dynamics365-mcp-server` are documented in this file.
 
+## [1.1.1] - 2026-12-27
+
+Documentation only, no code changes.
+
+- Rewrote the README in plain words, with a list of what the server does not do and the Docker and conda commands.
+- New short description and keywords in `pyproject.toml` and `server.json`.
+- The release texts carry keywords and a line that says who maintains the project.
+
 ## [1.1.0] - 2026-12-06
 
 ### Security
