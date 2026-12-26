@@ -1,0 +1,37 @@
+{
+  "name": "Dynamics 365 Business Central MCP Server",
+  "organisation": "Code Ninety",
+  "account": "codeninety",
+  "repository": "Code-Ninety/dynamics-365-mcp-server",
+  "homepage": "https://codeninety.com/services/microsoft-dynamics-365-partner",
+  "licence": "MIT",
+  "short_text": "MCP server for Dynamics 365 Business Central, read-only by default. Starts with sample data.",
+  "about": "An MCP server that gives AI clients six tools for Microsoft Dynamics 365 Business Central: read customer ledger entries, the trial balance and purchase orders, check tax invoices for Pakistan, Saudi Arabia and the UAE, ask for approval of a write, and create a draft journal line. Writing is off by default and needs a one-time approval token that a person creates with the d365-mcp-approve command. Email addresses, phone numbers, IBANs, US social security numbers and Pakistani identity card numbers are masked in the answers.",
+  "usage": "pip install dynamics365-mcp-server\ndynamics365-mcp-server",
+  "needs": [
+    "A Business Central environment and the ID of the company in it",
+    "An app registration in Microsoft Entra ID with a client secret and access to Business Central",
+    "For customer ledger entries, the small AL extension from the al folder of the source, installed in Business Central"
+  ],
+  "package": "dynamics365-mcp-server",
+  "image": "dynamics365-mcp-server",
+  "sample_mode": "By default it runs in sandbox mode: answers come from built-in sample data, no Microsoft account is needed and nothing is sent to Business Central.",
+  "smoke_tool": "bc_get_gl_trial_balance",
+  "live_env": [
+    "D365_MODE=live",
+    "D365_TENANT_ID",
+    "D365_CLIENT_ID",
+    "D365_CLIENT_SECRET",
+    "D365_ENVIRONMENT_NAME",
+    "D365_COMPANY_ID"
+  ],
+  "image_extras": [],
+  "sites": {
+    "pypi": true,
+    "mcp_registry": true,
+    "dockerhub": true,
+    "anaconda": true,
+    "zenodo": true,
+    "codeberg": true
+  }
+}
