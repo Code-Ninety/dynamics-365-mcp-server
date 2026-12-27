@@ -2,6 +2,8 @@
 
 # Business Central MCP server for Dynamics 365
 
+[![Tests](https://github.com/Code-Ninety/dynamics-365-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/Code-Ninety/dynamics-365-mcp-server/actions/workflows/ci.yml) [![Security](https://github.com/Code-Ninety/dynamics-365-mcp-server/actions/workflows/security.yml/badge.svg)](https://github.com/Code-Ninety/dynamics-365-mcp-server/actions/workflows/security.yml)
+
 This Business Central MCP server lets Claude, Cursor and other AI clients read customer ledger entries, the trial balance and purchase orders from Microsoft Dynamics 365 Business Central. It is read-only until you turn writing on.
 
 It is for developers and Business Central partners who want to ask questions about the books from an AI client, with personal data masked before the model sees it.
@@ -150,6 +152,11 @@ python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 ```
+
+Machines check every change, and [anyone can read the runs](https://github.com/Code-Ninety/dynamics-365-mcp-server/actions):
+
+- The tests, a linter and strict types, with Python 3.10 to 3.13.
+- CodeQL, a search for secrets in the whole history, and a check of the workflows themselves.
 
 ## Help and changes
 
