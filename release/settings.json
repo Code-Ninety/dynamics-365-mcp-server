@@ -39,6 +39,7 @@
   "image_extras": [],
   "sites": {
     "pypi": true,
+    "npm": false,
     "mcp_registry": true,
     "dockerhub": true,
     "anaconda": true,
